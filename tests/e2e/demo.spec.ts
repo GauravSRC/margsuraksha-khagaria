@@ -141,6 +141,16 @@ test("mobile dossier deep link, audit and action edits, response and speed repla
   await expect(page.getByText(/P85 36 km\/h · 1 valid/)).toBeVisible();
   await page.getByRole("button", { name: "Open simulation replay" }).click();
   await expect(page.getByText(/Simulation · Precomputed replay.*34\.9/)).toBeVisible();
+  await page.getByLabel("Tracker output files").setInputFiles(
+    ["manifest.json", "tracks.json", "measurements.csv", "summary.json"].map((name) => "public/tracker-fixture/" + name),
+  );
+  await page.getByLabel("I reviewed the replay and confirmed this is test output").check();
+  await page.getByRole("button", { name: "Save reviewed replay" }).click();
+  await expect(page.getByText("Changes saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  const survey = page.getByRole("row").filter({ hasText: "Simulation · Precomputed replay" });
+  await expect(survey).toContainText("34.9");
+  await expect(survey).toContainText("Low n");
 });
 
 test("workspace gives setup guidance when configuration is absent", async ({ page }) => {
@@ -160,4 +170,17 @@ test("local storage failures leave the demo usable in memory", async ({ page }) 
   await page.getByRole("button", { name: "Reset demo" }).click();
   await page.getByRole("button", { name: "Confirm reset" }).click();
   await expect(page.getByText(/demonstration data was reset/)).toBeVisible();
+  await page.getByRole("link", { name: "Site audits", exact: true }).click();
+  const dossier = page.getByRole("link").filter({ hasText: "West approach" });
+  await dossier.click();
+  await page.getByRole("button", { name: "New night audit" }).click();
+  await page.getByLabel("Notes and evidence reference").fill("Memory-only night audit");
+  await page.getByRole("button", { name: "Save audit" }).click();
+  await expect(page.getByText("Changes saved.", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Site audits", exact: true }).click();
+  await dossier.click();
+  await expect(page.getByText("Memory-only night audit", { exact: true })).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "New night audit" })).toBeVisible();
+  await expect(page.getByText("Memory-only night audit", { exact: true })).toHaveCount(0);
 });

@@ -203,15 +203,27 @@ set local request.jwt.claims = '{"role":"authenticated","sub":"10000000-0000-000
 do $$
 declare
   seed_records constant jsonb := '[{"kind":"actions","data":{"id":"action-a","siteId":"site-a","status":"proposed"}},{"kind":"actions","data":{"id":"action-seed","siteId":"site-a","status":"proposed"}}]';
+  prior_history bigint := (select count(*) from public.workspace_history);
+  first_inserted integer;
+  second_inserted integer;
 begin
-  if public.workspace_seed_synthetic('20000000-0000-0000-0000-000000000001', seed_records) <> 1
-      or public.workspace_seed_synthetic('20000000-0000-0000-0000-000000000001', seed_records) <> 0
-      or (select data ->> 'status' from public.workspace_records where id = 'action-a') <> 'approved' then
-    raise exception 'Admin seeding was not idempotent or overwrote an action';
+  first_inserted := public.workspace_seed_synthetic('20000000-0000-0000-0000-000000000001', seed_records);
+  second_inserted := public.workspace_seed_synthetic('20000000-0000-0000-0000-000000000001', seed_records);
+  if first_inserted <> 1
+      or second_inserted <> 0
+      or (select count(*) from public.workspace_history) <> prior_history + 1
+      or (select data ->> 'status' from public.workspace_records where id = 'action-a') is distinct from 'approved'
+      or (select count(*) from public.workspace_records where id in ('batch-a', 'crash-a', 'crash-b')) <> 3 then
+    raise exception 'Admin seeding changed an existing action, import, or its audit history';
   end if;
+  begin
+    perform public.workspace_seed_synthetic('20000000-0000-0000-0000-000000000002', seed_records);
+    raise exception 'Admin unexpectedly allowed to seed a separate workspace';
+  exception when insufficient_privilege then null;
+  end;
 end;
 $$;
-select 'ok 9 - Explicit admin seeding is idempotent and preserves edits';
+select 'ok 9 - Admin seeding is workspace scoped and preserves edits, imports and audit history';
 
 set local request.jwt.claims = '{"role":"authenticated","sub":"10000000-0000-0000-0000-000000000002"}';
 

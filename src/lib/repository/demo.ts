@@ -14,8 +14,9 @@ function upsert<T extends { id: string }>(rows: T[], row: T) {
 
 export function applyChange(current: Dataset, change: Change): Dataset {
   switch (change.kind) {
-    case "reset":
     case "seed":
+      throw new Error("Seeding is available in connected workspaces.");
+    case "reset":
       return createDemoDataset();
     case "audit":
       return { ...current, audits: upsert(current.audits, change.value) };
@@ -69,22 +70,18 @@ export function demoRepository(): Repository {
     },
     async commit(change) {
       if (storage === "memory") return snapshot = applyChange(snapshot ?? createDemoDataset(), change);
-      let db;
+      let transaction;
+      let current: Dataset;
       try {
-        db = await database();
+        const db = await database();
+        transaction = db.transaction("observatory", "readwrite");
+        current = (await transaction.store.get("demo")) ?? createDemoDataset();
       } catch {
+        await transaction?.done.catch(() => undefined);
         storage = "memory";
         return snapshot = applyChange(snapshot ?? createDemoDataset(), change);
       }
-      const transaction = db.transaction("observatory", "readwrite");
-      let updated: Dataset;
-      try {
-        const current = (await transaction.store.get("demo")) ?? createDemoDataset();
-        updated = applyChange(current, change);
-      } catch (error) {
-        await transaction.done.catch(() => undefined);
-        throw error;
-      }
+      const updated = applyChange(current, change);
       try {
         await transaction.store.put(updated, "demo");
         await transaction.done;

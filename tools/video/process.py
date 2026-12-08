@@ -46,6 +46,9 @@ def gate_fraction(start, end, gate):
 
 
 def validate_calibration(calibration):
+    if not isinstance(calibration, dict):
+        raise ValueError("Calibration must be a JSON object.")
+
     def pair(item):
         return isinstance(item, list) and len(item) == 2 and all(map(finite, item))
 
@@ -274,7 +277,7 @@ def run_model(args, calibration):
 
 
 def run_fixture(path, output):
-    fixture = json.loads(path.read_text(encoding="utf-8"))
+    fixture = json.loads(path.read_text(encoding="utf-8-sig"))
     calibration = validate_calibration(fixture["calibration"])
     return write_run(output, fixture["manifest"], fixture["tracks"], calibration, True)
 
@@ -298,7 +301,7 @@ def main():
         else:
             if not all((args.video, args.calibration, args.weights)):
                 parser.error("Inference requires --video, --calibration and --weights.")
-            calibration = validate_calibration(json.loads(args.calibration.read_text(encoding="utf-8")))
+            calibration = validate_calibration(json.loads(args.calibration.read_text(encoding="utf-8-sig")))
             summary = run_model(args, calibration)
         print(json.dumps(summary, ensure_ascii=False, allow_nan=False))
     except (OSError, ValueError, RuntimeError, ImportError) as error:

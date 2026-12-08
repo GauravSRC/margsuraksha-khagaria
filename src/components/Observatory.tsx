@@ -29,6 +29,8 @@ const items = [
   ["reports", "Reports & methods", FileBarChart2],
 ] as const;
 type Workspace = { id: string; role: "admin" | "analyst" | "viewer" };
+// Client-side navigation remounts screens. Keep the tab's memory fallback across those mounts.
+const demoStore = demoRepository();
 
 function readSelection(base: string): { filters: Filters; weights: Weights } {
   const fallback = { filters: DEFAULT_FILTERS, weights: DEFAULT_WEIGHTS };
@@ -48,6 +50,7 @@ export function Observatory({ base = "/demo", workspace, children }: { base?: "/
   const [memory, setMemory] = useState(false);
   const [selection, setSelection] = useState({ filters: DEFAULT_FILTERS, weights: DEFAULT_WEIGHTS });
   const [reset, setReset] = useState(false);
+  const [seeding, setSeeding] = useState(false);
   const [loading, setLoading] = useState(true);
   const repository = useRef<Repository | null>(null);
   const canEdit = workspace?.role !== "viewer";
@@ -56,7 +59,7 @@ export function Observatory({ base = "/demo", workspace, children }: { base?: "/
 
   const load = useCallback(async (active: () => boolean = () => true) => {
     try {
-      const store = base === "/demo" ? demoRepository() : repositoryId
+      const store = base === "/demo" ? demoStore : repositoryId
         ? (await import("@/lib/workspace/repository")).connectedRepository(repositoryId)
         : null;
       if (!store) throw new Error("Choose an authorized workspace to continue.");
@@ -95,9 +98,12 @@ export function Observatory({ base = "/demo", workspace, children }: { base?: "/
     setError("");
     try {
       const store = repository.current;
-      setDataset(await store.commit(change));
+      const updated = await store.commit(change);
+      setDataset(updated);
       setMemory(store.storageStatus?.() === "memory");
-      setNotice(change.kind === "reset" ? "This browser’s demonstration data was reset." : change.kind === "seed" ? "Synthetic data are available in this workspace." : "Changes saved.");
+      setNotice(change.kind === "reset" ? "This browser’s demonstration data was reset." : change.kind === "seed"
+        ? `Workspace totals after seeding · ${updated.crashes.length} crashes, ${updated.episodes.length} care episodes, ${updated.sites.length} sites, ${updated.audits.length} audits, ${updated.surveys.length} speed surveys, ${updated.actions.length} actions and ${updated.batches.length} import batches.`
+        : "Changes saved.");
       return true;
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Changes could not be saved.");
@@ -105,8 +111,17 @@ export function Observatory({ base = "/demo", workspace, children }: { base?: "/
     }
   }
 
+  async function seedWorkspace() {
+    setSeeding(true);
+    try { await save({ kind: "seed" }); } finally { setSeeding(false); }
+  }
+
   const { filters, weights } = selection;
   const shared = dataset ? { dataset, base, filters, weights } : null;
+  const needsCrashData = workspace && dataset?.crashes.length === 0;
+  const seedButton = workspace?.role === "admin" && <button className="btn" disabled={seeding} onClick={() => void seedWorkspace()}>
+    {seeding ? "Loading synthetic records…" : "Seed synthetic workspace"}
+  </button>;
   return <div className="app-shell">
     <a className="sr-only-focus" href="#main-content">Skip to main content</a>
     <aside className="sidebar no-print" aria-label="Application sidebar">
@@ -133,6 +148,13 @@ export function Observatory({ base = "/demo", workspace, children }: { base?: "/
           {notice && <p className="notice no-print" role="status">{notice}</p>}
           {loading && <p className="empty" role="status">Loading {base === "/demo" ? "synthetic records" : "workspace records"}…</p>}
           {shared && <>
+            {screen === "" && needsCrashData && <section className="notice no-print" aria-label="Workspace data setup">
+              <h2>This workspace has no crash events</h2>
+              <p>The public demo has its own browser data. {workspace.role === "admin"
+                ? "Load the demonstration records here to populate this workspace. Existing records and edits are preserved."
+                : "A workspace administrator can load the demonstration records here."}</p>
+              {seedButton}
+            </section>}
             {["sites", "response", "reports"].includes(screen) && !["committee", "dossier"].includes(entity) && <FilterPanel {...shared} choose={choose} />}
             {screen === "" && <Analysis {...shared} mode="overview" filterBar={<FilterPanel {...shared} choose={choose} />} />}
             {screen === "hotspots" && <Analysis {...shared} mode="hotspots" filterBar={<FilterPanel {...shared} choose={choose} />} />}
@@ -147,7 +169,7 @@ export function Observatory({ base = "/demo", workspace, children }: { base?: "/
               <span>{base === "/demo" ? "Local browser data" : "Access-controlled workspace"} · Fixed demo reference date {AS_OF}</span>
               {base === "/demo" && (!reset ? <button className="btn btn-quiet" onClick={() => setReset(true)}>Reset demo</button> :
                 <><button className="btn" onClick={async () => { if (await save({ kind: "reset" })) { choose(DEFAULT_FILTERS, DEFAULT_WEIGHTS); setReset(false); } }}>Confirm reset</button><button className="btn btn-quiet" onClick={() => setReset(false)}>Keep local edits</button></>)}
-              {workspace?.role === "admin" && <button className="btn" onClick={() => void save({ kind: "seed" })}>Seed synthetic workspace</button>}
+              {!needsCrashData && seedButton}
               <Link prefetch={false} href={base === "/demo" ? "/workspace" : "/demo"}>{base === "/demo" ? "Connected workspace" : "Open public demo"}</Link>
             </div>}
           </>}

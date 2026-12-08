@@ -3,5 +3,5 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  test: { exclude: ["**/node_modules/**", "**/.next/**", "**/e2e/**", "**/supabase/**"] },
+  test: { include: ["tests/**/*.test.ts"] },
 });

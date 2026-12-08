@@ -150,4 +150,16 @@ describe('reviewable local tracker outputs', () => {
     expect(() => validateTrackerRun(manifest, tracks, { ...summary, sampleSize: 3 }, csv)).toThrow(/summary/);
     expect(() => validateTrackerRun({ ...manifest, timingVerified: false }, tracks, summary, csv)).toThrow(/invalid timing/);
   });
+
+  it('keeps a precomputed no-detection run empty and P85 unavailable', () => {
+    const { manifest, summary, csv } = trackerFiles();
+    const run = validateTrackerRun({
+      ...manifest, kind: 'precomputed-inference', model: { ...manifest.model, sha256: 'a'.repeat(64) },
+    }, { schemaVersion: 1, tracks: [] }, {
+      ...summary, sampleSize: 0, excludedCount: 0, trackCount: 0, p85Kmh: null,
+    }, csv.split(/\r?\n/)[0] + '\n');
+    expect(run.tracks).toEqual([]);
+    expect(run.measurements).toEqual([]);
+    expect(run.summary).toEqual({ sampleSize: 0, p85Kmh: null });
+  });
 });

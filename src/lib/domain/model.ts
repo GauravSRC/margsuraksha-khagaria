@@ -119,7 +119,12 @@ export type SpeedSurvey = {
 };
 export const ACTION_STATUSES = ["proposed", "approved", "in_progress", "completed", "verified", "cancelled"] as const;
 export type ActionStatus = typeof ACTION_STATUSES[number];
-export type ActionHistory = { at: string; kind: "created" | "updated" | "rescheduled" | "completed" | "reopened" | "cancelled"; detail: string };
+export type ActionHistory = {
+  at: string;
+  kind: "created" | "updated" | "rescheduled" | "completed" | "completion-corrected" | "reopened" | "cancelled";
+  detail: string;
+  completionDate?: string;
+};
 export type Action = {
   id: string;
   siteId: string;

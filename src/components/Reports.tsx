@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Download, FileText, Printer } from "lucide-react";
-import { burden, monitoring, selectCrashes, siteCrashes } from "@/lib/domain/analysis";
-import { AS_OF, formatTime, type Dataset, type Filters, type Site } from "@/lib/domain/model";
+import { monitoring } from "@/lib/domain/analysis";
+import { AS_OF, formatTime, type Crash, type Dataset, type Filters, type Site } from "@/lib/domain/model";
 import { summarizeSpeed } from "@/lib/domain/speed";
 import { crashMarkers, type AnalysisProps } from "./Analysis";
 import { GeometryImage, useGeography } from "./geography";
-import { buildEvidenceExports } from "./report-data";
+import { buildEvidenceExports, getEvidenceScope } from "./report-data";
 import { PatternTable } from "./Sites";
 import { download, Field, Heading, number, Panel, percent, Table, title } from "./ui";
 
@@ -17,9 +17,17 @@ export function Reports({ dataset, base, filters, weights, report, siteId }: Ana
   const { extract, error } = useGeography();
   const [generated] = useState(() => new Date().toISOString());
   const reportFilters = report === "committee" && month ? restrictMonth(filters, month) : filters;
-  const { csv, geojson, metadata } = buildEvidenceExports(dataset, reportFilters, weights, generated);
   const site = dataset.sites.find(({id}) => id === siteId);
-  const selected = selectCrashes(dataset.crashes, reportFilters);
+  const { records: selected, metadata } = getEvidenceScope(dataset, reportFilters, weights, generated, report === "dossier" ? site : undefined);
+  const noPeriodOverlap = !!reportFilters.start && !!reportFilters.end && reportFilters.start > reportFilters.end;
+  function exportEvidence(format: "csv" | "geojson") {
+    const files = buildEvidenceExports(dataset, reportFilters, weights);
+    const mime = format === "geojson" ? "application/geo+json" : undefined;
+    download("margsuraksha-synthetic-crashes." + format, files[format], mime);
+  }
+  if (report === "dossier" && !site) return <Heading label="Print-ready report" text="Site dossier unavailable" description="This site could not be found in the current dataset.">
+    <Link className="btn" href={base + "/sites"}>All example sites</Link>
+  </Heading>;
   if (report === "committee" || (report === "dossier" && site)) return <div className="stack">
     <Heading label="Print-ready report" text={report === "committee" ? "Committee scorecard" : "Site dossier"}
       description="Use Print / Save as PDF. Bundled geometry is included in the print layout.">
@@ -28,17 +36,17 @@ export function Reports({ dataset, base, filters, weights, report, siteId }: Ana
     </Heading>
     {report === "committee" && <div className="no-print panel" style={{maxWidth: 330}}>
       <Field label="Monthly reporting period (optional)"><input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></Field>
-      <p className="small muted" style={{margin:".35rem 0 0"}}>A selected month narrows the active evidence scope.</p>
+      <p className="small muted" style={{margin:".35rem 0 0"}}>{noPeriodOverlap ? "The reporting month and active dates do not overlap." : "A selected month narrows the active evidence scope."}</p>
     </div>}
     {error && <p className="notice notice-warn no-print">{error}</p>}
     <article className="panel report-canvas" aria-label={report === "committee" ? "Printable committee scorecard" : "Printable site dossier"}>
       {report === "committee" ? <section className="report-page">
-        <ReportHeader title="Committee scorecard" dataset={dataset} filters={reportFilters} generated={generated} metadata={metadata} />
+        <ReportHeader title="Committee scorecard" metadata={metadata} />
         <GeometryImage extract={extract} points={crashMarkers(selected)} />
         <h2>Monitoring indicators</h2>
         <MonitoringTable dataset={dataset} crashes={selected} />
         <p className="report-meta">Review allocation and field checks. Site ownership remains proposed until the relevant agency verifies it. Period coverage and counts reflect the available synthetic evidence.</p>
-      </section> : site && <Dossier dataset={dataset} site={site} base={base} filters={reportFilters} generated={generated} metadata={metadata} extract={extract} />}
+      </section> : site && <Dossier dataset={dataset} site={site} base={base} crashes={selected} metadata={metadata} extract={extract} />}
     </article>
   </div>;
 
@@ -50,8 +58,8 @@ export function Reports({ dataset, base, filters, weights, report, siteId }: Ana
       </Panel>
       <Panel title="Evidence exports" description="CSV and GeoJSON carry the same crash selection, with source status, query filters, weights and data gaps.">
         <div className="row">
-          <button className="btn" onClick={() => download("margsuraksha-synthetic-crashes.csv", csv)}><Download size={15} aria-hidden />Export CSV</button>
-          <button className="btn" onClick={() => download("margsuraksha-synthetic-crashes.geojson", geojson, "application/geo+json")}>Export GeoJSON</button>
+          <button className="btn" onClick={() => exportEvidence("csv")}><Download size={15} aria-hidden />Export CSV</button>
+          <button className="btn" onClick={() => exportEvidence("geojson")}>Export GeoJSON</button>
         </div>
       </Panel>
     </div>
@@ -80,32 +88,35 @@ function restrictMonth(filters: Filters, month: string): Filters {
   return { ...filters, start: filters.start && filters.start > start ? filters.start : start, end: filters.end && filters.end < end ? filters.end : end };
 }
 
-function ReportHeader({ title: heading, dataset, filters, generated, metadata }: {
-  title: string; dataset: Dataset; filters: Filters; generated: string; metadata: ReturnType<typeof buildEvidenceExports>["metadata"];
+function ReportHeader({ title: heading, metadata }: {
+  title: string; metadata: ReturnType<typeof getEvidenceScope>["metadata"];
 }) {
-  const { analysis, weights } = metadata;
+  const { analysis, weights, filters, source, generatedAt } = metadata;
+  const dateScope = filters.start && filters.end && filters.start > filters.end
+    ? "No overlapping dates"
+    : (filters.start || "Open start") + " to " + (filters.end || "Open end");
+  const observed = analysis.observedStart && analysis.observedEnd ? analysis.observedStart + " to " + analysis.observedEnd : "No selected observations";
   return <>
     <span className="section-label">MargSuraksha · Khagaria · Synthetic interview demonstrator</span>
     <h1>{heading}</h1>
-    <p className="report-meta">Period {filters.start || "All available dates"} to {filters.end || AS_OF} · Printed scope generated {formatTime(generated)} Asia/Kolkata · Demo as of {AS_OF}</p>
-    <p className="report-meta">Source {dataset.provenance.source} ({dataset.provenance.status}) · {dataset.provenance.mappingVersion} · Dataset coverage {dataset.provenance.coverageStart ?? "Unknown"} to {dataset.provenance.coverageEnd ?? "Unknown"} · Source recorded {formatTime(dataset.provenance.importedAt)}.</p>
+    <p className="report-meta">Date filters {dateScope} · Recorded dates {observed} · Prepared {formatTime(generatedAt)} Asia/Kolkata · Monitoring as of {AS_OF}.</p>
+    <p className="report-meta">Source {source.source} ({source.status}) · {source.mappingVersion} · Dataset coverage {source.coverageStart ?? "Unknown"} to {source.coverageEnd ?? "Unknown"} · Source recorded {formatTime(source.importedAt)} · {metadata.batches.length} selected evidence batches.</p>
     <p className="report-meta">Filters · Road {filters.road || "All"} · Station {filters.policeStation || "All"} · Severity {filters.severity || "All"} · Involvement {filters.roadUser || "All"}.</p>
     <p className="report-meta">Weights · Fatal {weights.fatal} · Grievous {weights.grievous} · Minor {weights.minor}. Evidence gaps · {analysis.filteredOut} filtered out · {analysis.missingOriginalCoordinates} missing coordinates · {analysis.uncertainMatches} uncertain matches · fatality count known for {analysis.deathsKnown}/{analysis.events} events.</p>
   </>;
 }
 
-function Dossier({ dataset, site, base, filters, generated, metadata, extract }: {
-  dataset: Dataset; site: Site; base: string; filters: Filters; generated: string; metadata: ReturnType<typeof buildEvidenceExports>["metadata"];
+function Dossier({ dataset, site, base, crashes, metadata, extract }: {
+  dataset: Dataset; site: Site; base: string; crashes: Crash[]; metadata: ReturnType<typeof getEvidenceScope>["metadata"];
   extract: ReturnType<typeof useGeography>["extract"];
 }) {
-  const crashes = siteCrashes(site, selectCrashes(dataset.crashes, filters));
-  const count = burden(crashes, metadata.weights);
+  const count = metadata.analysis;
   const actions = dataset.actions.filter(({siteId}) => siteId === site.id);
   const audits = dataset.audits.filter(({siteId}) => siteId === site.id);
   const surveys = dataset.surveys.filter(({siteId}) => siteId === site.id);
   return <>
     <section className="report-page">
-      <ReportHeader title={site.name + " · Site dossier"} dataset={dataset} filters={filters} generated={generated} metadata={metadata} />
+      <ReportHeader title={site.name + " · Site dossier"} metadata={metadata} />
       <GeometryImage extract={extract} points={[...crashMarkers(crashes), {id:site.id,point:site.point,color:"#164734",label:site.name}]} center={site.point} />
       <h2>Selection and recorded events</h2>
       <p>{site.reason} {site.scopeM} m catchment. Field checks remain pending for synthetic examples.</p>

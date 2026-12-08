@@ -10,7 +10,7 @@ import { Field, Heading, Panel, Table, number } from "./ui";
 const simulation = "/speed-simulation.webm";
 const vehicleClasses = ["car", "motorcycle", "bus", "truck", "other"];
 const gatePosition = (value: number) => [value / 100, 0, value / 100, 1] as [number, number, number, number];
-const calibrationSource = "Synthetic trajectory fixture, measured 20 m";
+const calibrationSource = "Synthetic trajectory fixture, imposed 20 m path";
 const trackerFiles = ["manifest.json", "tracks.json", "summary.json", "measurements.csv"] as const;
 
 function parseTrackerExport(manifest: unknown, tracks: unknown, summary: unknown, measurementsCsv: string) {

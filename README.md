@@ -6,6 +6,8 @@ A deployable Track 1 interview demonstrator for the road-safety and fatality-red
 
 ## Run locally on Windows
 
+The [public demo](https://margsuraksha-khagaria.vercel.app/demo) opens with synthetic data. For the [connected workspace](https://margsuraksha-khagaria.vercel.app/workspace), an administrator loads the same fixture once from Overview. [Seed and verify an existing workspace](docs/DEPLOYMENT.md#populate-an-already-configured-workspace)
+
 Use PowerShell from the repository root with Node.js 24 LTS.
 
 ~~~powershell

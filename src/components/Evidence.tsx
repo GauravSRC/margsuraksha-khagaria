@@ -40,6 +40,7 @@ export function Evidence({ dataset, canEdit, save }: { dataset: Dataset; canEdit
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [archive, setArchive] = useState("");
+  const [archivePage, setArchivePage] = useState(0);
   const [editRow, setEditRow] = useState<number | null>(null);
   const [editField, setEditField] = useState("");
   const [editValue, setEditValue] = useState("");
@@ -48,7 +49,7 @@ export function Evidence({ dataset, canEdit, save }: { dataset: Dataset; canEdit
   const approved = batch?.rows.filter((row) => (row.disposition === "accepted" && decisions[row.sourceRow] !== "exclude") || (row.disposition === "review" && decisions[row.sourceRow] === "include")).length ?? 0;
 
   async function openFile(file?: File) {
-    setError(""); setBatch(null); setInspected(null); setChecked(false); setDecisions({}); setCorrections({}); setPage(0);
+    setError(""); setBatch(null); setInspected(null); setChecked(false); setDecisions({}); setCorrections({}); setPage(0); setMode(""); setEditRow(null);
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) { setError("The file exceeds the 5 MB import limit."); return; }
     setBusy(true);
@@ -64,8 +65,8 @@ export function Evidence({ dataset, canEdit, save }: { dataset: Dataset; canEdit
 
   async function validate(event: FormEvent) {
     event.preventDefault();
-    if (!inspected || busy) return;
-    setBusy(true); setError(""); setChecked(false); setPage(0); setDecisions({});
+    if (!inspected || busy || editRow !== null) return;
+    setBusy(true); setError(""); setChecked(false); setPage(0); setMode(""); setDecisions({});
     try {
       const value = await workerCall<ImportBatch>({
         type: "validate", inspected, mapping, options: { timezone, source, existingCrashes: dataset.crashes }, roads: DEMO_ROADS,
@@ -84,7 +85,7 @@ export function Evidence({ dataset, canEdit, save }: { dataset: Dataset; canEdit
       if (record && !dataset.batches.some(({id}) => id === record.id)) {
         const ids = new Set(dataset.crashes.map(({id}) => id));
         if (await save({ kind: "import", batch: record, crashes: updated.crashes.filter(({id}) => !ids.has(id)) })) {
-          setArchive(record.id); setBatch(null); setInspected(null); setChecked(false);
+          setArchive(record.id); setArchivePage(0); setBatch(null); setInspected(null); setChecked(false);
         }
       } else setError("This file and mapping were already imported. No events were added.");
     } catch (failure) { setError(failure instanceof Error ? failure.message : "The import could not be committed."); }
@@ -93,7 +94,7 @@ export function Evidence({ dataset, canEdit, save }: { dataset: Dataset; canEdit
 
   function correct(event: FormEvent) {
     event.preventDefault();
-    if (!inspected || editRow === null || !editField) return;
+    if (!inspected || editRow === null || !editField || busy) return;
     const index = inspected.headers.indexOf(editField);
     if (index < 0) return;
     setInspected({ ...inspected, rows: inspected.rows.map((row) => row.sourceRow === editRow ? {
@@ -116,15 +117,15 @@ export function Evidence({ dataset, canEdit, save }: { dataset: Dataset; canEdit
       <div className="stack">
         <Field label="Select crash CSV"><input type="file" accept=".csv,text/csv" disabled={busy} onChange={(event) => void openFile(event.target.files?.[0])} /></Field>
         {inspected && <form className="form-grid" onSubmit={validate}>
-          <Field label="Source label"><input required maxLength={120} placeholder="Synthetic interview sample" value={source} onChange={(event) => { setSource(event.target.value); setBatch(null); }} /></Field>
-          <Field label="Source timezone"><select value={timezone} onChange={(event) => { setTimezone(event.target.value as Options["timezone"]); setBatch(null); }}><option>Asia/Kolkata</option><option>UTC</option></select></Field>
-          {CANONICAL_FIELDS.map((field) => <Field label={field} key={field}><select value={mapping[field] ?? ""} onChange={(event) => {
+          <Field label="Source label"><input disabled={busy || editRow !== null} required maxLength={120} placeholder="Synthetic interview sample" value={source} onChange={(event) => { setSource(event.target.value); setBatch(null); }} /></Field>
+          <Field label="Source timezone"><select disabled={busy || editRow !== null} value={timezone} onChange={(event) => { setTimezone(event.target.value as Options["timezone"]); setBatch(null); }}><option>Asia/Kolkata</option><option>UTC</option></select></Field>
+          {CANONICAL_FIELDS.map((field) => <Field label={field} key={field}><select disabled={busy || editRow !== null} value={mapping[field] ?? ""} onChange={(event) => {
             setMapping({ ...mapping, [field]: event.target.value || undefined }); setBatch(null);
           }}>
             <option value="">Unmapped</option>{inspected.headers.filter((header) => !inspected.discardedColumns.includes(header)).map((header) => <option key={header}>{header}</option>)}
           </select></Field>)}
           {inspected.discardedColumns.length > 0 && <p className="notice notice-warn wide">Personal-identifier columns excluded: {inspected.discardedColumns.join(", ")}.</p>}
-          <button className="btn btn-primary wide" disabled={busy || inspected.errors.length > 0}>Validate staged rows</button>
+          <button className="btn btn-primary wide" disabled={busy || editRow !== null || inspected.errors.length > 0}>Validate staged rows</button>
         </form>}
         {busy && <p role="status" className="muted">Processing staged evidence…</p>}
       </div>
@@ -149,18 +150,18 @@ export function Evidence({ dataset, canEdit, save }: { dataset: Dataset; canEdit
           row.sourceRow, title(row.disposition),
           <Fragment key="quality">{row.errors.concat(row.warnings).map((issue, index) => <div key={index}><strong>{title(issue.kind)}</strong> · {issue.field} · {issue.message}</div>)}{row.decision && <small>{row.decision}</small>}</Fragment>,
           <div key="decision" className="stack">
-            {(row.disposition === "accepted" || row.disposition === "review") && <Field label={"Import row " + row.sourceRow}><input type="checkbox" checked={decisions[row.sourceRow] === "include" || (row.disposition === "accepted" && decisions[row.sourceRow] !== "exclude")} onChange={(event) => {
+            {(row.disposition === "accepted" || row.disposition === "review") && <Field label={"Import row " + row.sourceRow}><input type="checkbox" disabled={busy || editRow !== null} checked={decisions[row.sourceRow] === "include" || (row.disposition === "accepted" && decisions[row.sourceRow] !== "exclude")} onChange={(event) => {
               setChecked(false);
               setDecisions({ ...decisions, [row.sourceRow]: event.target.checked ? "include" : "exclude" });
             }} /></Field>}
-            <button className="btn" onClick={() => { setEditRow(row.sourceRow); setEditField(""); setEditValue(""); window.scrollTo({top:0,behavior:"smooth"}); }}>Correct row {row.sourceRow}</button>
+            <button className="btn" disabled={busy || editRow !== null} onClick={() => { setEditRow(row.sourceRow); setEditField(""); setEditValue(""); window.scrollTo({top:0,behavior:"smooth"}); }}>Correct row {row.sourceRow}</button>
           </div>,
         ],
       }))} />
       {visible.length > pageSize && <div className="row"><button className="btn" disabled={page <= 0} onClick={() => setPage(page - 1)}>Previous rows</button><span>Page {page + 1} of {Math.ceil(visible.length / pageSize)}</span><button className="btn" disabled={(page + 1) * pageSize >= visible.length} onClick={() => setPage(page + 1)}>Next rows</button></div>}
       <div className="row" style={{marginTop: ".75rem"}}>
-        <Field label={"Approve " + approved + " selected events and retain validation history"}><input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} /></Field>
-        <button className="btn btn-primary" disabled={!checked || busy} onClick={() => void confirm()}>Confirm import</button>
+        <Field label={"Approve " + approved + " selected events and retain validation history"}><input type="checkbox" disabled={busy || editRow !== null} checked={checked} onChange={(event) => setChecked(event.target.checked)} /></Field>
+        <button className="btn btn-primary" disabled={!checked || busy || editRow !== null} onClick={() => void confirm()}>Confirm import</button>
       </div>
     </Panel>}
     <Panel title="Import history" description="Committed batches keep redacted row provenance and review decisions.">
@@ -168,12 +169,12 @@ export function Evidence({ dataset, canEdit, save }: { dataset: Dataset; canEdit
         key: record.id, cells: [
           record.provenance.source, (record.provenance.coverageStart ?? "Unknown") + " to " + (record.provenance.coverageEnd ?? "Unknown"),
           record.accepted, record.quarantined, record.duplicates,
-          <div key="quality" className="row"><button className="btn" onClick={() => { setArchive(record.id); setPage(0); }}>View rows</button><button className="btn" onClick={() => download("margsuraksha-quality-" + record.id + ".csv", qualityCsv(record))}>Download</button></div>,
+          <div key="quality" className="row"><button className="btn" onClick={() => { setArchive(record.id); setArchivePage(0); }}>View rows</button><button className="btn" onClick={() => download("margsuraksha-quality-" + record.id + ".csv", qualityCsv(record))}>Download</button></div>,
         ],
       }))} />
       {archived && <details open style={{marginTop: ".7rem"}}><summary>{archived.provenance.source} · {archived.rows.length} stored decisions</summary>
-        <Table headers={["Row", "Disposition", "Review"]} rows={archived.rows.slice(page * pageSize, (page + 1) * pageSize).map((row) => ({key:String(row.sourceRow),cells:[row.sourceRow,title(row.disposition),[row.decision,...row.errors.concat(row.warnings).map((issue)=>issue.message)].filter(Boolean).join(" · ")]}))} />
-        {archived.rows.length > pageSize && <div className="row"><button className="btn" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous batch rows</button><button className="btn" disabled={(page + 1) * pageSize >= archived.rows.length} onClick={() => setPage(page + 1)}>Next batch rows</button></div>}
+        <Table headers={["Row", "Disposition", "Review"]} rows={archived.rows.slice(archivePage * pageSize, (archivePage + 1) * pageSize).map((row) => ({key:String(row.sourceRow),cells:[row.sourceRow,title(row.disposition),[row.decision,...row.errors.concat(row.warnings).map((issue)=>issue.message)].filter(Boolean).join(" · ")]}))} />
+        {archived.rows.length > pageSize && <div className="row"><button className="btn" disabled={archivePage === 0} onClick={() => setArchivePage(archivePage - 1)}>Previous batch rows</button><button className="btn" disabled={(archivePage + 1) * pageSize >= archived.rows.length} onClick={() => setArchivePage(archivePage + 1)}>Next batch rows</button></div>}
       </details>}
     </Panel>
   </div>;

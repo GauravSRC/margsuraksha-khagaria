@@ -30,37 +30,50 @@ function time(episode: CareEpisode, stage: CareStage): number | null {
   return value === null ? null : Date.parse(value);
 }
 
-export function validateChronology(episode: CareEpisode): string[] {
-  const errors: string[] = [];
+function chronologyProblems(episode: CareEpisode): Map<CareStage, string> {
+  const errors = new Map<CareStage, string>();
   let latest = -Infinity;
   for (const stage of CARE_STAGES) {
     const value = time(episode, stage);
     if (value === null) continue;
-    if (!Number.isFinite(value)) errors.push(`${stage} is not a valid timestamp`);
-    else if (value < latest) errors.push(`${stage} precedes an earlier stage`);
+    if (!Number.isFinite(value)) errors.set(stage, `${stage} is not a valid timestamp`);
+    else if (value < latest) errors.set(stage, `${stage} precedes an earlier stage`);
     else latest = value;
+  }
+  if (episode.outcome === "death_before_care" && episode.outcomeVerified
+    && episode.definitiveCareVerified && episode.times.definitiveCare) {
+    errors.set("definitiveCare", "Definitive-care timestamp conflicts with the verified death-before-care outcome");
   }
   return errors;
 }
 
-export function careInterval(episode: CareEpisode, from: CareStage, to: CareStage): CareInterval {
+export function validateChronology(episode: CareEpisode): string[] {
+  return [...chronologyProblems(episode).values()];
+}
+
+function intervalFromStages(episode: CareEpisode, from: CareStage, to: CareStage, chronology: Map<CareStage, string>): CareInterval {
   const start = time(episode, from);
   const end = time(episode, to);
   if (start === null || end === null || (to === "definitiveCare" && !episode.definitiveCareVerified)) {
     return { status: "missing", minutes: null };
   }
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
+  if (chronology.has(from) || chronology.has(to) || end < start) {
     return { status: "excluded", minutes: null };
   }
   return { status: "valid", minutes: (end - start) / 60_000 };
 }
 
+export function careInterval(episode: CareEpisode, from: CareStage, to: CareStage): CareInterval {
+  return intervalFromStages(episode, from, to, chronologyProblems(episode));
+}
+
 const intervalKeys = Object.keys(CARE_INTERVALS) as IntervalKey[];
 
 export function careTimeline(episode: CareEpisode): Record<IntervalKey, CareInterval> {
+  const chronology = chronologyProblems(episode);
   return Object.fromEntries(intervalKeys.map((key) => {
     const [from, to] = CARE_INTERVALS[key];
-    return [key, careInterval(episode, from, to)];
+    return [key, intervalFromStages(episode, from, to, chronology)];
   })) as Record<IntervalKey, CareInterval>;
 }
 
@@ -70,10 +83,7 @@ export function goldenHour(episode: CareEpisode): Within60Status {
   if (episode.outcome === "death_before_care" && episode.outcomeVerified) {
     return episode.definitiveCareVerified && episode.times.definitiveCare ? "unknown" : "not_achieved";
   }
-  if (total.status === "valid") {
-    if (validateChronology(episode).length > 0) return "unknown";
-    return total.minutes <= 60 ? "achieved" : "not_achieved";
-  }
+  if (total.status === "valid") return total.minutes <= 60 ? "achieved" : "not_achieved";
   if (total.status === "excluded" || !episode.outcomeVerified || !episode.within60Evidence.trim()) return "unknown";
   return episode.within60Status;
 }

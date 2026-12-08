@@ -1,8 +1,9 @@
 # Build status
 
-Starting state: unborn `main`; no inherited commits or reference PDFs.
+The repository began on an unborn `main`. The final review started at `96ef9ef` with two commits and no uncommitted changes.
 
-- Complete — no-key demo, validated imports, ranked and screened crash evidence, real OSM routing, site audits, care timelines, browser speed measurement, local tracker, actions, exports and optional connected workspace.
-- Verified — clean npm install, lint, strict typecheck, production build, 27 Vitest cases, 5 no-key production browser scenarios, 1 configured local workspace browser scenario, 10 PostgreSQL RLS/transaction assertions and 4 model-free Python tests.
-- Manual follow-up — GitHub push, Vercel import and optional hosted Supabase setup. Hosted delivery and test footage detector inference remain unverified.
-- Git budget — 2 task commits including the final handover, 0 inherited commits, maximum 6.
+- The public Vercel demo serves the complete synthetic fixture. On an empty connected workspace, an administrator loads the same 733 records from Overview. The [hosted workspace runbook](docs/DEPLOYMENT.md#populate-an-already-configured-workspace) includes exact steps and a read-only count query.
+- Local verification covered login, PostgreSQL authorization, a second seed after edits and imports, reload, CSV/GeoJSON, analytical fixtures, mobile layout and PDF pagination. See the [verification report](docs/TEST_REPORT.md).
+- Local CPU inference decoded the supplied simulation and produced 16 track IDs in a separate 100-frame run on licensed road footage. The fixture supplies the independently known speed examples. [Video commands and calibration](docs/VIDEO_PIPELINE.md)
+- The operator's remaining hosted check is to seed the designated showcase from their signed-in admin session and confirm the counts after refresh. Real-world speed validation requires independently measured gates and reference observations.
+- The final review is a single commit on top of the two handover commits, bringing the repository to three commits out of the six allowed.

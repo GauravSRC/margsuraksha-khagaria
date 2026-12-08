@@ -31,6 +31,12 @@ class SpeedTests(unittest.TestCase):
         self.assertIsNone(gate_fraction((40, 20), (60, 20), gate))
         self.assertIsNone(gate_fraction((50, 5), (50, 10), gate))
 
+    def test_accepts_utf8_bom_from_windows_powershell(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.json"
+            path.write_text(json.dumps(self.fixture), encoding="utf-8-sig")
+            self.assertEqual(run_fixture(path, Path(directory) / "result")["sampleSize"], 2)
+
     def test_missing_gap_reversing_id_jump_and_unverified_timing_are_excluded(self):
         track = self.fixture["tracks"][0]
         with_gap = {**track, "points": track["points"][:35] + track["points"][65:]}
@@ -49,6 +55,8 @@ class SpeedTests(unittest.TestCase):
                             for row in measurement_rows(jump, self.calibration)))
 
     def test_empty_results_and_invalid_calibration(self):
+        with self.assertRaisesRegex(ValueError, "JSON object"):
+            validate_calibration([])
         with self.assertRaisesRegex(ValueError, "distanceM"):
             validate_calibration({**self.calibration, "distanceM": 0})
         with tempfile.TemporaryDirectory() as directory:

@@ -1,6 +1,8 @@
 import { distanceM } from "../geo/spatial";
+import { actionDate, onTimeActions } from "./actions";
+export { actionOverdue, onTimeActions } from "./actions";
 import { summarizeCare } from "./care";
-import { AS_OF, kolkataDate, type Action, type Crash, type Dataset, type Filters, type Road, type Severity, type Site, type Weights } from "./model";
+import { AS_OF, kolkataDate, type Crash, type Dataset, type Filters, type Road, type Severity, type Site, type Weights } from "./model";
 import { summarizeSpeed } from "./speed";
 
 export const DEFAULT_FILTERS: Filters = { start: "", end: "", road: "", policeStation: "", severity: "", roadUser: "" };
@@ -154,22 +156,6 @@ export function screenNationalHighways(
   return { start, end, eligible, excluded, outsideNationalHighways, completeCoverage, windows, groups, status };
 }
 
-export function actionOverdue(action: Action, asOf = AS_OF): boolean {
-  return !!action.dueDate && action.dueDate < asOf && !["completed", "verified", "cancelled"].includes(action.status);
-}
-
-export function onTimeActions(actions: Action[], asOf = AS_OF) {
-  const due = actions.filter((action) => action.status !== "cancelled" && action.originalDueDate && action.originalDueDate <= asOf);
-  const numerator = due.filter((action) => {
-    const completion = [action.completedAt, ...action.history.filter((entry) => entry.kind === "completed").map((entry) => entry.at)]
-      .filter((date): date is string => !!date)
-      .map((date) => date.includes("T") ? kolkataDate(date) : date)
-      .sort()[0];
-    return !!completion && completion <= action.originalDueDate;
-  }).length;
-  return { numerator, denominator: due.length, rate: due.length ? numerator / due.length : null };
-}
-
 export function essentialValidity(dataset: Dataset, crashes = dataset.crashes, includeQuarantine = crashes === dataset.crashes) {
   const valid = crashes.filter((crash) => crash.sourceId && kolkataDate(crash.occurredAt)
     && crash.severity !== "unknown" && crash.point !== null && !crash.flags.includes("contradiction")).length;
@@ -183,7 +169,7 @@ export function monitoring(dataset: Dataset, crashes = dataset.crashes, asOf = A
   const selectedBurden = burden(crashes);
   const care = summarizeCare(dataset.episodes.filter((episode) => selected.has(episode.crashId)));
   const treatedSites = new Set(dataset.actions.filter((action) => action.completedAt
-    && action.completedAt.slice(0, 10) <= asOf && (action.status === "completed" || action.status === "verified"))
+    && actionDate(action.completedAt) <= asOf && (action.status === "completed" || action.status === "verified"))
     .map((action) => action.siteId));
   const treatedCrashes = new Set(dataset.sites.filter((site) => treatedSites.has(site.id)).flatMap((site) =>
     siteCrashes(site, crashes).filter((crash) => crash.severity === "fatal" || crash.severity === "grievous").map((crash) => crash.id)));

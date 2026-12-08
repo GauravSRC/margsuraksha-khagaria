@@ -1,14 +1,13 @@
 "use client";
 
 import { Fragment, useState, type FormEvent } from "react";
-import { ACTION_STATUSES, AS_OF, type Action, type ActionHistory, type ActionStatus, type Dataset } from "@/lib/domain/model";
+import { ACTION_STATUSES, AS_OF, formatTime, type Action, type ActionStatus, type Dataset } from "@/lib/domain/model";
 import type { Change } from "@/lib/repository/types";
-import { actionOverdue } from "@/lib/domain/analysis";
+import { actionDate, actionOverdue, changeLead, isClosedAction, recordActionUpdate } from "@/lib/domain/actions";
 import { Field, Heading, Panel, Table, title } from "./ui";
 
 const agencies = ["NHAI", "Bihar Road Construction Department", "District Transport Office", "District Police", "Municipal Council", "District Health Society", "Rural Works Department"];
 const tiers = ["low", "medium", "high"] as const;
-const closed = (status: ActionStatus) => status === "completed" || status === "verified";
 
 function initialAction(siteId: string): Action {
   return {
@@ -17,21 +16,6 @@ function initialAction(siteId: string): Action {
     originalDueDate: "", dueDate: "", reviewDate: "", status: "proposed", completedAt: null,
     closureEvidence: "", closureReview: "", history: [],
   };
-}
-
-export function actionHistory(previous: Action | undefined, draft: Action, at: string): ActionHistory[] {
-  const history = [...(previous?.history ?? [])];
-  if (!previous) history.push({ at, kind: "created", detail: "Draft action created" });
-  else history.push({ at, kind: "updated", detail: previous.status === draft.status ? "Action details updated" : title(previous.status) + " → " + title(draft.status) });
-  if (previous && previous.dueDate !== draft.dueDate) history.push({ at, kind: "rescheduled", detail: previous.dueDate + " → " + draft.dueDate });
-  if (closed(draft.status) && (!previous || !closed(previous.status) || previous.completedAt?.slice(0,10) !== draft.completedAt?.slice(0,10))) {
-    history.push({ at: draft.completedAt ?? at, kind: "completed", detail: draft.closureEvidence });
-  }
-  if (previous && !closed(draft.status) && draft.status !== "cancelled" && (closed(previous.status) || previous.status === "cancelled")) {
-    history.push({ at, kind: "reopened", detail: "Action reopened for monitoring" });
-  }
-  if (draft.status === "cancelled" && previous?.status !== "cancelled") history.push({ at, kind: "cancelled", detail: draft.closureReview || "Action cancelled" });
-  return history;
 }
 
 export function Actions({ dataset, canEdit, save, initialSite }: { dataset: Dataset; canEdit: boolean; save: (change: Change) => Promise<boolean>; initialSite?: string }) {
@@ -51,16 +35,9 @@ export function Actions({ dataset, canEdit, save, initialSite }: { dataset: Data
     event.preventDefault();
     if (!draft || saving) return;
     const previous = dataset.actions.find(({ id }) => id === draft.id);
-    const value: Action = {
-      ...draft,
-      issue: draft.issue.trim(), evidence: draft.evidence.trim(), remedy: draft.remedy.trim(),
-      closureEvidence: draft.closureEvidence.trim(), closureReview: draft.closureReview.trim(),
-      originalDueDate: previous?.originalDueDate || draft.dueDate,
-      completedAt: closed(draft.status) ? draft.completedAt : null,
-      history: actionHistory(previous, draft, AS_OF),
-    };
-    if (!value.issue || !value.evidence || !value.remedy || value.supportingAgencies.includes(value.leadAgency)
-        || (closed(value.status) && (!value.closureEvidence || !value.completedAt)) || (value.status === "verified" && !value.closureReview)) {
+    const value = recordActionUpdate(previous, draft, new Date().toISOString());
+    if (!value.siteId || !value.leadAgency || !value.issue || !value.evidence || !value.remedy || value.supportingAgencies.includes(value.leadAgency)
+        || (isClosedAction(value.status) && (!value.closureEvidence || !value.completedAt)) || (value.status === "verified" && !value.closureReview)) {
       setDetails("Enter issue, evidence and remedy. Use distinct agencies and provide closure evidence or review for completed or verified work.");
       return;
     }
@@ -80,7 +57,7 @@ export function Actions({ dataset, canEdit, save, initialSite }: { dataset: Data
         <Field label="Issue"><input required maxLength={140} value={draft.issue} onChange={(event) => change("issue", event.target.value)} /></Field>
         <Field label="Supporting evidence" wide><textarea required maxLength={1200} value={draft.evidence} onChange={(event) => change("evidence", event.target.value)} /></Field>
         <Field label="Proposed remedy" wide><textarea required maxLength={1200} value={draft.remedy} onChange={(event) => change("remedy", event.target.value)} /></Field>
-        <Field label="Lead agency"><select required value={draft.leadAgency} onChange={(event) => change("leadAgency", event.target.value)}>
+        <Field label="Lead agency"><select required value={draft.leadAgency} onChange={(event) => setDraft(changeLead(draft, event.target.value))}>
           <option value="">Select one lead</option>{agencyOptions.map((item) => <option key={item}>{item}</option>)}
         </select></Field>
         <Field label="Supporting agencies (optional, multiple selection)"><select multiple size={3} value={draft.supportingAgencies} onChange={(event) => change("supportingAgencies", Array.from(event.target.selectedOptions, ({ value }) => value))}>
@@ -92,9 +69,9 @@ export function Actions({ dataset, canEdit, save, initialSite }: { dataset: Data
         <Field label="Review date"><input type="date" required value={draft.reviewDate} onChange={(event) => change("reviewDate", event.target.value)} /></Field>
         <Field label="Status"><select value={draft.status} onChange={(event) => change("status", event.target.value as ActionStatus)}>{ACTION_STATUSES.map((item) => <option value={item} key={item}>{title(item)}</option>)}</select></Field>
         <Field label="Ownership verified"><input type="checkbox" checked={draft.ownershipVerified} onChange={(event) => change("ownershipVerified", event.target.checked)} /></Field>
-        <Field label="Completion date"><input type="date" required={closed(draft.status)} value={draft.completedAt ?? ""} onChange={(event) => change("completedAt", event.target.value || null)} /></Field>
+        <Field label="Completion date"><input type="date" required={isClosedAction(draft.status)} value={draft.completedAt ?? ""} onChange={(event) => change("completedAt", event.target.value || null)} /></Field>
         <Field label="Closure review"><input required={draft.status === "verified"} maxLength={400} value={draft.closureReview} onChange={(event) => change("closureReview", event.target.value)} /></Field>
-        <Field label="Closure evidence" wide><textarea required={closed(draft.status)} maxLength={1000} value={draft.closureEvidence} onChange={(event) => change("closureEvidence", event.target.value)} /></Field>
+        <Field label="Closure evidence" wide><textarea required={isClosedAction(draft.status)} maxLength={1000} value={draft.closureEvidence} onChange={(event) => change("closureEvidence", event.target.value)} /></Field>
         {details && <p className="notice notice-error wide" role="alert">{details}</p>}
         <div className="row wide"><button className="btn btn-primary" disabled={saving}>Save action</button><button type="button" className="btn" onClick={() => setDraft(null)}>Cancel edit</button></div>
       </form>
@@ -112,8 +89,8 @@ export function Actions({ dataset, canEdit, save, initialSite }: { dataset: Data
           <Fragment key="lead">{action.leadAgency}<br /><small>{action.ownershipVerified ? "Ownership verified" : "Ownership proposed"}</small></Fragment>,
           <Fragment key="dates">{action.dueDate}{actionOverdue(action) && <> <span className="tag tag-warm">Overdue</span></>}<br /><small>Review {action.reviewDate}</small></Fragment>,
           <span key="status" className="tag">{title(action.status)}</span>,
-          <div key="history" className="stack">{canEdit && <button className="btn" onClick={() => { setDraft({...action, completedAt: action.completedAt?.slice(0,10) ?? null}); setDetails(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Edit <span className="sr-only">{action.issue}</span></button>}
-            <details><summary>History ({action.history.length})</summary><small>Original target {action.originalDueDate}</small><ul>{action.history.map((entry, index) => <li key={index}>{entry.at} · {title(entry.kind)} · {entry.detail}</li>)}</ul></details>
+          <div key="history" className="stack">{canEdit && <button className="btn" onClick={() => { setDraft({...action, completedAt: actionDate(action.completedAt) || null}); setDetails(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Edit <span className="sr-only">{action.issue}</span></button>}
+            <details><summary>History ({action.history.length})</summary><small>Original target {action.originalDueDate}</small><ul>{action.history.map((entry, index) => <li key={index}>{entry.at.includes("T") ? formatTime(entry.at) : entry.at} · {title(entry.kind)}{entry.completionDate ? " · " + entry.completionDate : ""} · {entry.detail}</li>)}</ul></details>
           </div>,
         ],
       }))} />

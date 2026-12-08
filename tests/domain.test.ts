@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/EXPECTED_RESULTS.json";
 import { DEFAULT_FILTERS, actionOverdue, burden, monitoring, onTimeActions, rankSites, screenNationalHighways, selectCrashes } from "../src/lib/domain/analysis";
+import { changeLead, recordActionUpdate } from "../src/lib/domain/actions";
 import { careTimeline, goldenHour, summarizeCare, validateChronology } from "../src/lib/domain/care";
 import { createDemoDataset, DEMO_ROADS } from "../src/lib/domain/fixtures";
 import { commitImport, csv, inspectCsv, parseImportTimestamp, qualityCsv, validateImport } from "../src/lib/domain/import";
@@ -155,6 +156,16 @@ describe("care chronology", () => {
     expect(validateChronology(reversed)).toContain("dispatch precedes an earlier stage");
     expect(careTimeline(reversed).dispatch).toEqual({ status: "excluded", minutes: null });
     expect(careTimeline(reversed).reporting).toEqual({ status: "valid", minutes: 4 });
+    expect(careTimeline(reversed).travelToScene).toEqual({ status: "excluded", minutes: null });
+    expect(goldenHour(reversed)).toBe("achieved");
+  });
+
+  it("excludes definitive care intervals contradicted by a verified death before care", () => {
+    const contradiction = { ...selected, outcome: "death_before_care" as const };
+    expect(validateChronology(contradiction)).toContain("Definitive-care timestamp conflicts with the verified death-before-care outcome");
+    expect(careTimeline(contradiction).onward).toEqual({ status: "excluded", minutes: null });
+    expect(careTimeline(contradiction).ambulanceResponse).toEqual({ status: "valid", minutes: 14 });
+    expect(goldenHour(contradiction)).toBe("unknown");
   });
 });
 
@@ -211,6 +222,12 @@ describe("CSV staging, import and export", () => {
     expect(parseImportTimestamp("2025-02-30T12:00", "UTC")).toBeNull();
     expect(csv([["=2+2", " \t@SUM(1,1)", 'Quote "escaped"', -5, null]])).toBe('"\'=2+2","\' \t@SUM(1,1)","Quote ""escaped""","-5",""\r\n');
   });
+  it("includes provenance even for a quality report without source rows", () => {
+    const report = qualityCsv(demo.batches[0], reviewTime);
+    expect(report).toContain('"coverage_start","coverage_end","generated_at"');
+    expect(report).toContain('"batch","synthetic-seed-v1","2023-01-01","2026-12-07","' + reviewTime + '"');
+    expect(report).toContain('"mapping_version"');
+  });
 });
 
 describe("speed and action monitoring", () => {
@@ -252,5 +269,27 @@ describe("speed and action monitoring", () => {
     expect(onTimeActions([]).rate).toBeNull();
     expect(actionOverdue(records[0])).toBe(false);
     expect(actionOverdue(records[1])).toBe(true);
+  });
+
+  it("keeps completion corrections and reopened closure events separately in the on-time record", () => {
+    const base = demo.actions.find((action) => action.status === "completed")!;
+    const at = "2026-12-08T13:00:00.000Z";
+    expect(onTimeActions([base]).numerator).toBe(1);
+    const corrected = recordActionUpdate(base, { ...base, completedAt: "2026-12-01" }, at);
+    expect(corrected.history.slice(0, base.history.length)).toEqual(base.history);
+    expect(corrected.history.at(-1)).toMatchObject({ kind: "completion-corrected", at, completionDate: "2026-12-01" });
+    expect(onTimeActions([corrected]).numerator).toBe(0);
+    const cancelled = recordActionUpdate(base, { ...base, status: "cancelled" }, at);
+    const reopened = recordActionUpdate(cancelled, { ...cancelled, status: "completed", completedAt: "2026-12-01" }, at);
+    expect(reopened.history.map(({ kind }) => kind).slice(-4)).toEqual(["cancelled", "updated", "reopened", "completed"]);
+    expect(onTimeActions([reopened]).numerator).toBe(1);
+  });
+
+  it("requires lead verification to be recorded again after a change in agency", () => {
+    const action = { ...demo.actions[0], ownershipVerified: true, supportingAgencies: ["District Transport Office", "District Police"] };
+    expect(changeLead(action, action.leadAgency)).toBe(action);
+    expect(changeLead(action, "District Transport Office")).toMatchObject({
+      leadAgency: "District Transport Office", ownershipVerified: false, supportingAgencies: ["District Police"],
+    });
   });
 });

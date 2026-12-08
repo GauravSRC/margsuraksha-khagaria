@@ -35,6 +35,27 @@ npm.cmd run start
 
 Apply the database setup, configure and redeploy Vercel, configure Auth, invite the owner, bootstrap their membership, then accept the invitation and explicitly seed the workspace. Use synthetic test data in the connected showcase.
 
+### Populate an already configured workspace
+
+1. Open the [connected workspace](https://margsuraksha-khagaria.vercel.app/workspace). Confirm the header shows **Khagaria synthetic showcase** and **Role: admin**. If you have several memberships, select the showcase and click **Switch**.
+2. Choose **Overview → Seed synthetic workspace**. An empty workspace shows this control above the dashboard in the reviewed version. Earlier deployments and populated workspaces show it at the bottom of Overview. Wait for the success message, select **Clear filters**, then refresh.
+3. A clean seed has **648 crashes** (600 in 2023–2025 and 48 in 2026), **32 care episodes, 8 sites, 16 audits, 8 speed surveys, 20 actions and 1 import batch**. Existing imports or additions can increase those totals. The historical preset deliberately shows 600.
+
+The public demo initializes its own deterministic fixture in the browser. Initial SQL setup creates the storage model and bootstrap creates the showcase and its admin membership. Only the explicit seed submits the canonical fixture to the admin-authorized `workspace_seed_synthetic` RPC. PostgreSQL inserts missing records in one transaction, skipping existing workspace/kind/ID combinations. You can repeat the operation after an interruption. Existing edits, other workspace records, Auth users and RLS policies are preserved. The seed uses the built-in fixture, independent of any edits made in your public demo.
+
+To verify the persisted totals independently in the Supabase SQL Editor, run this read-only query. The UUID is the showcase identifier from `bootstrap-demo.sql`.
+
+```sql
+select expected.kind, expected.clean_seed, count(r.id) as stored
+from (values ('crashes',648), ('episodes',32), ('sites',8), ('audits',16),
+             ('surveys',8), ('actions',20), ('batches',1)) as expected(kind, clean_seed)
+left join public.workspace_records as r
+  on r.workspace_id = 'b73cb834-bd58-41ee-b420-7cd5ea65b78b'::uuid
+ and r.kind = expected.kind
+group by expected.kind, expected.clean_seed
+order by expected.kind;
+```
+
 ### 1. Apply exactly one initial database path
 
 - **Dashboard SQL Editor.** For an empty Supabase project, run the entire [setup.sql](../supabase/setup.sql) once. Record that migration `20261208000000_workspace` was applied manually. This path does not write to the CLI migration history.

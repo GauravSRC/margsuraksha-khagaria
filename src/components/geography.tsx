@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { RoadExtract } from "@/lib/geo/types";
 import type { Point } from "@/lib/domain/model";
+import bundledCorridors from "@/lib/geo/khagaria-corridors.json";
 
 export type MapPoint = { id: string; point: Point; label: string; color: string; href?: string };
 export type MapLine = { id: string; shapes: Point[][]; color: string; weight?: number };
@@ -61,6 +62,9 @@ export function GeometryImage({ extract, points, lines = [], center }: MapProps)
       const coords = way.nodes.flatMap((id) => extract?.nodes[id] ? [extract.nodes[id]] : []);
       path(coords, way.tags.ref ? "#788f79" : "#b5c5b2", way.tags.ref ? 2.5 : 1);
     }
+    if (!extract) {
+      for (const road of bundledCorridors) path(road.path as Point[], "#788f79", road.isNationalHighway ? 2.5 : 1);
+    }
     for (const line of lines) for (const shape of line.shapes) path(shape, line.color, line.weight ?? 2);
     for (const marker of points) {
       context.beginPath();
@@ -70,7 +74,7 @@ export function GeometryImage({ extract, points, lines = [], center }: MapProps)
     }
     context.font = "15px Arial";
     context.fillStyle = "#304b3c";
-    context.fillText(extract?.metadata.kind === "public-reference" ? "© OpenStreetMap contributors (ODbL) · Synthetic event overlay" : "Synthetic site geometry", 16, height - 12);
+    context.fillText(!extract || extract.metadata.kind === "public-reference" ? "© OpenStreetMap contributors (ODbL) · Synthetic event overlay" : "Synthetic site geometry", 16, height - 12);
   }, [extract, points, lines, center]);
   return <canvas ref={canvas} className="report-map" width={1000} height={340} role="img" aria-label="Report geometry showing selected site or district road network and observations" />;
 }

@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import Papa from "papaparse";
 
 const enabled = process.env.MARGSURAKSHA_CONNECTED_E2E === "1";
 
@@ -32,7 +34,7 @@ test.describe("local Supabase workspace", () => {
   test.skip(!enabled, "Set MARGSURAKSHA_CONNECTED_E2E=1 with a configured local Supabase stack.");
   test.describe.configure({ timeout: 120_000 });
 
-  test("accepts a local invitation, signs in, seeds and persists an action, and keeps demo requests local", async ({ page, baseURL }) => {
+  test("accepts a local invitation, preserves edits and imports across a second seed, and keeps demo requests local", async ({ page, baseURL }) => {
     const supabaseOrigin = localOrigin(process.env.MARGSURAKSHA_TEST_SUPABASE_URL);
     const appOrigin = localOrigin(baseURL);
     const key = process.env.MARGSURAKSHA_TEST_SUPABASE_SECRET_KEY;
@@ -49,6 +51,17 @@ test.describe("local Supabase workspace", () => {
     }
     const userId = invitation.user.id;
     if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(userId)) throw new Error("The test invitation returned an invalid user ID.");
+
+    async function seedWorkspace() {
+      const seedButton = page.getByRole("button", { name: "Seed synthetic workspace" });
+      await expect(seedButton).toBeVisible();
+      const pending = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/rpc/workspace_seed_synthetic"));
+      await seedButton.click();
+      const response = await pending;
+      expect(response.ok()).toBe(true);
+      const inserted: number = await response.json();
+      return inserted;
+    }
 
     let createdWorkspace = false;
     try {
@@ -94,13 +107,18 @@ test.describe("local Supabase workspace", () => {
       await page.getByLabel("Password", { exact: true }).fill(password);
       await page.getByRole("button", { name: "Sign in" }).click();
 
-      const seedButton = page.getByRole("button", { name: "Seed synthetic workspace" });
-      await expect(seedButton).toBeVisible();
-      const seedResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/rpc/workspace_seed_synthetic"));
-      await seedButton.click();
-      expect((await seedResponse).ok()).toBe(true);
+      expect(await seedWorkspace()).toBe(733);
+      await expect(page.getByRole("status").filter({ hasText: "Workspace totals after seeding" })).toHaveText(
+        "Workspace totals after seeding · 648 crashes, 32 care episodes, 8 sites, 16 audits, 8 speed surveys, 20 actions and 1 import batches.",
+      );
 
       await page.goto("/workspace/actions");
+      const editedIssue = "Edited seeded action " + workspaceId;
+      await page.getByRole("button", { name: /^Edit / }).first().click();
+      await page.getByLabel("Issue", { exact: true }).fill(editedIssue);
+      await page.getByRole("button", { name: "Save action" }).click();
+      await expect(page.getByRole("row").filter({ hasText: editedIssue })).toBeVisible();
+
       await page.getByRole("button", { name: "Create action" }).click();
       const issue = "Fresh local action " + workspaceId;
       await page.getByLabel("Issue", { exact: true }).fill(issue);
@@ -113,8 +131,45 @@ test.describe("local Supabase workspace", () => {
       const savedAction = page.getByRole("row").filter({ hasText: issue });
       await expect(savedAction).toBeVisible();
 
+      const source = "Connected persistence sample";
+      await page.goto("/workspace/imports");
+      await page.getByLabel("Select crash CSV").setInputFiles("public/samples/crashes-clean.csv");
+      await page.getByLabel("Source label").fill(source);
+      await page.getByRole("button", { name: "Validate staged rows" }).click();
+      await page.getByLabel(/Approve 3 selected events/).check();
+      await page.getByRole("button", { name: "Confirm import" }).click();
+      const importedBatch = page.getByRole("cell", { name: source, exact: true });
+      await expect(importedBatch).toBeVisible();
+
+      await page.goto("/workspace");
+      expect(await seedWorkspace()).toBe(0);
+      await expect(page.getByRole("status").filter({ hasText: "Workspace totals after seeding" })).toHaveText(
+        "Workspace totals after seeding · 651 crashes, 32 care episodes, 8 sites, 16 audits, 8 speed surveys, 21 actions and 2 import batches.",
+      );
+
+      await page.goto("/workspace/actions");
       await page.reload();
+      await expect(page.getByRole("row").filter({ hasText: editedIssue })).toBeVisible();
       await expect(savedAction).toBeVisible();
+
+      await page.goto("/workspace/imports");
+      await expect(importedBatch).toHaveCount(1);
+      await page.goto("/workspace/hotspots");
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Export CSV", exact: true }).click();
+      const exportPath = await (await download).path();
+      if (!exportPath) throw new Error("The connected CSV export was not saved.");
+      const exported = Papa.parse<{ record_type: string; status: string; source_id: string }>(await readFile(exportPath, "utf8"), {
+        header: true,
+        skipEmptyLines: true,
+      });
+      expect(exported.errors).toEqual([]);
+      const crashRows = exported.data.filter(({ record_type }) => record_type === "crash");
+      expect(crashRows).toHaveLength(651);
+      expect(new Set(crashRows.map(({ source_id }) => source_id)).size).toBe(651);
+      for (const id of ["TEST-701", "TEST-702", "TEST-703"]) {
+        expect(crashRows.find(({ source_id }) => source_id === id)?.status).toBe("synthetic");
+      }
 
       const supabaseRequests: string[] = [];
       const workspacePrefetches: string[] = [];

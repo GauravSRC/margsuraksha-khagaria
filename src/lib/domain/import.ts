@@ -316,15 +316,23 @@ export function csv(rows: unknown[][]): string {
   }).join(",")).join("\r\n") + "\r\n";
 }
 
-export function qualityCsv(batch: ImportBatch): string {
+export function qualityCsv(batch: ImportBatch, generatedAt = new Date().toISOString()): string {
+  const { provenance } = batch;
+  const source = [provenance.status, provenance.source, provenance.importedAt, provenance.mappingVersion];
+  const metadata = [batch.id, provenance.coverageStart, provenance.coverageEnd, generatedAt];
   return csv([
-    ["source_status", "source", "imported_at", "mapping_version", "source_row", "disposition", "errors", "warnings", "decision"],
+    ["source_status", "source", "imported_at", "mapping_version", "source_row", "disposition", "errors", "warnings", "decision",
+      "record_type", "batch_id", "coverage_start", "coverage_end", "generated_at", "validation_metadata"],
+    [...source, null, null, null, null, null, "batch", ...metadata, JSON.stringify({
+      accepted: batch.accepted, quarantined: batch.quarantined, duplicates: batch.duplicates, excluded: batch.excluded,
+      discardedColumns: batch.discardedColumns, parameters: provenance.parameters,
+    })],
     ...batch.rows.map((row) => [
-      batch.provenance.status, batch.provenance.source, batch.provenance.importedAt, batch.provenance.mappingVersion,
+      ...source,
       row.sourceRow, row.disposition,
       row.errors.map(({ field, message }) => field + ": " + message).join(" | "),
       row.warnings.map(({ field, message }) => field + ": " + message).join(" | "),
-      row.decision,
+      row.decision, "source_row", ...metadata, null,
     ]),
   ]);
 }

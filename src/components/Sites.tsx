@@ -93,10 +93,16 @@ function SiteDetail({ dataset, site, crashes, base, weights, canEdit, save }: Si
           const stats = summarizeSpeed(survey.measurements);
           return {key: survey.id, cells:[survey.label, stats.n + (stats.lowN ? " · Low n" : ""), number(stats.p85, 1)]};
         })} />
-        <div className="row" style={{marginTop: ".6rem"}}><Link className="btn" href={base + "/speed/" + site.id}>Open speed survey</Link><Link className="btn" href={base + "/actions/" + site.id}>Review {actions.length} actions</Link></div>
+        <Link className="btn" style={{marginTop: ".6rem"}} href={base + "/speed/" + site.id}>Open speed survey</Link>
       </Panel>
     </div>
     <SiteAudit site={site} audits={audits} canEdit={canEdit} save={save} />
+    <Panel title="Proposed actions and follow-up" description="Repeat observations, speed measurements and case review under comparable conditions after implementation."
+      action={<Link className="btn" href={base + "/actions/" + site.id}>Review {actions.length} actions</Link>}>
+      <Table headers={["Proposed remedy", "Lead and ownership", "Review date", "Status"]} rows={actions.slice(0, 5).map((action) => ({
+        key: action.id, cells: [action.remedy, action.leadAgency + (action.ownershipVerified ? " (verified)" : " (proposed)"), action.reviewDate, title(action.status)],
+      }))} empty="No actions have been recorded for this site." />
+    </Panel>
     <CrashHistory crashes={crashes} />
   </div>;
 }
