@@ -1,0 +1,9 @@
+event_id,crash_time,lat,lng,station,users,collision_type,weather,light,severity,deaths,serious_injuries,minor_injuries,phone_number
+DIRTY-1,2025-10-07T20:18:00,25.502,86.472,Pilot station,motorcycle|truck,"Side impact, turning",Clear,Night,grievous,0,1,0,REDACTED-TEST
+DIRTY-1,2025-10-07T20:18:00,25.502,86.472,Pilot station,motorcycle|truck,Side impact,Clear,Night,grievous,0,1,0,
+,2025-10-08T09:53:00,25.503,86.474,Pilot station,car,Run off road,Rain,Daylight,fatal,2,1,1,
+DIRTY-4,2025-10-08T09:35:00,250.5,860.4,Pilot station,car,Side impact,Fog,Daylight,fatal,0,2,0,
+DIRTY-5,2025-10-08T09:34:00,25.504,86.474,Pilot station,pedestrian,Crossing,Clear,Daylight,unknown,,1,0,
+DIRTY-6,2025-02-30T09:34:00,25.504,86.474,Pilot station,car,Side impact,Clear,Daylight,fatal,-1,0,0,
+DIRTY-7,2025-10-07T20:18:50,25.50201,86.47201,Pilot station,motorcycle|truck,Side impact,Clear,Night,grievous,0,1,0,
+DIRTY-8,2025-10-07T20:19:00,25.502

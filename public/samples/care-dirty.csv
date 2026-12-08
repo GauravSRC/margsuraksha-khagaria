@@ -1,0 +1,4 @@
+episode_id,crash_id,eligible,crash,call,dispatch,scene_arrival,scene_departure,first_hospital,referral_departure,definitive_care,definitive_care_verified,outcome,outcome_verified
+CARE-01,TEST-701,true,2025-10-07T23:45:00+05:30,2025-10-07T23:49:00+05:30,2025-10-07T23:52:00+05:30,2025-10-08T00:03:00+05:30,2025-10-08T00:08:00+05:30,2025-10-08T00:23:00+05:30,,2025-10-08T00:25:00+05:30,true,reached_care,true
+CARE-02,TEST-702,true,2025-10-08T09:53:00+05:30,2025-10-08T10:00:00+05:30,2025-10-08T09:58:00+05:30,,,,,,false,death_before_care,true
+CARE-03,TEST-703,true,2026-07-21T09:34:00+05:30,,,,,,,,false,unknown,false

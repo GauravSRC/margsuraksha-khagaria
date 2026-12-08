@@ -1,0 +1,94 @@
+{
+  "calculation": "Independently enumerated from six-event class cycle. Each historical year has site counts 36,32,28,24,22,20,16,14 and eight unlocated no-injury scenarios.",
+  "historical": {
+    "events": 600,
+    "deaths": 210,
+    "deathsKnown": 513,
+    "seriousInjuries": 402,
+    "minorInjuries": 375,
+    "severity": {
+      "fatal": 105,
+      "grievous": 105,
+      "minor": 183,
+      "no_injury": 120,
+      "unknown": 87
+    },
+    "ranks": [
+      180,
+      174,
+      147,
+      120,
+      117,
+      114,
+      87,
+      84
+    ],
+    "rankedSiteIds": [
+      "site-1",
+      "site-2",
+      "site-3",
+      "site-4",
+      "site-5",
+      "site-6",
+      "site-7",
+      "site-8"
+    ]
+  },
+  "current": {
+    "events": 48,
+    "deaths": 16,
+    "seriousInjuries": 32
+  },
+  "candidate": {
+    "chainagesM": [
+      480,
+      495,
+      501,
+      510,
+      980
+    ],
+    "startM": 480,
+    "endM": 980,
+    "events": 5,
+    "lengthM": 500,
+    "alternativeFatalities": 10
+  },
+  "demoScreening": {
+    "qualifyingMatchedCrashes": 72,
+    "displayGroups": 2,
+    "qualifyingWindows": 64,
+    "firstWindowEventsPerGroup": 36,
+    "firstWindowDeathsPerGroup": 36
+  },
+  "care": {
+    "callToSceneMedian": 14,
+    "totalMedian": 40,
+    "knownSuccess": "1/2",
+    "coverage": "2/3"
+  },
+  "demoMonitoring": {
+    "callToSceneMedian": 14.5,
+    "callToSceneValid": 24,
+    "totalMedian": 71,
+    "totalValid": 16,
+    "goldenHourAchieved": 8,
+    "goldenHourKnown": 24,
+    "goldenHourEligible": 32,
+    "pooledP85Kmh": 45,
+    "pooledSpeedSampleSize": 32,
+    "onTimeActions": 4,
+    "dueNoncancelledActions": 14
+  },
+  "import": {
+    "accepted": 3,
+    "quarantined": 3,
+    "duplicates": 1,
+    "review": 1
+  },
+  "speed": {
+    "distanceM": 20,
+    "elapsedSeconds": 2,
+    "speedKmh": 36,
+    "exampleP85": 38.25
+  }
+}

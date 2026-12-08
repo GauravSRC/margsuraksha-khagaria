@@ -1,0 +1,4 @@
+source_id,occurred_at,latitude,longitude,police_station,road_users,collision_type,weather,light,reported_severity,fatalities,serious_injuries,minor_injuries
+TEST-701,2025-10-07T20:18:00,25.502,86.472,Pilot station,motorcycle|truck,"Side impact, turning",Clear,Night,grievous,0,1,0
+TEST-702,2025-10-08T09:53:00,25.503,86.474,Pilot station,car,Run off road,Rain,Daylight,fatal,2,1,1
+TEST-703,2026-07-21T09:34:00,25.504,86.474,Pilot station,motorcycle|pedestrian,Side impact,Clear,Daylight,minor,0,0,1

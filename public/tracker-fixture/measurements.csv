@@ -1,0 +1,4 @@
+id,vehicleClass,gateASeconds,gateBSeconds,distanceM,speedKmh,exclusionReason
+sim-car:1,car,1.0,3.0,20,36.0,
+sim-bus:1,bus,0.75,3.25,20,28.8,
+sim-reverse:1,truck,,,20,,wrong_crossing_direction
